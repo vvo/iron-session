@@ -683,6 +683,32 @@ await test("should reject cookieOptions.expires in the past on save, but still r
   await rejects(async () => session.save(), /expires is in the past/);
 });
 
+await test("should not add a default max-age next to cookieOptions.expires", async () => {
+  // Max-Age wins over Expires, so the 14 days default kept the cookie around
+  // long after the date that was asked for.
+  const expires = new Date(Date.now() + 3600 * 1000);
+  const saveWith = async (cookieOptions: SessionOptions["cookieOptions"]) => {
+    const headers = new Headers();
+    const session = await getIronSession<Data>(
+      webCookies(new Request("https://example.com"), headers),
+      { cookieName, password, ...(cookieOptions ? { cookieOptions } : {}) },
+    );
+    session.user = { id: 1 };
+    await session.save();
+    session.destroy();
+    return headers.getSetCookie();
+  };
+
+  const [saved = "", destroyed = ""] = await saveWith({ expires });
+  match(saved, new RegExp(`Expires=${expires.toUTCString()}`));
+  doesNotMatch(saved, /Max-Age/);
+  match(destroyed, /Max-Age=0/);
+
+  // An explicit maxAge is still sent along with it.
+  const [both = ""] = await saveWith({ expires, maxAge: 60 });
+  match(both, /Max-Age=60;/);
+});
+
 await test("should keep the full max-age for a ttl shorter than the clock skew", async () => {
   const res = { getHeader: mock.fn(), setHeader: mock.fn() };
 

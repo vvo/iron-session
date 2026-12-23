@@ -319,7 +319,7 @@ Two options are required: `password` and `cookieName`. Everything else is automa
     httpOnly: true,
     secure: true, // set this to false in local (non-HTTPS) development
     sameSite: "lax",// https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie/SameSite#lax
-    maxAge: (ttl === 0 ? 2147483647 : ttl) - 60, // Expire cookie before the session expires. A ttl of 60 or less keeps its full value.
+    maxAge: (ttl === 0 ? 2147483647 : ttl) - 60, // Expire cookie before the session expires. A ttl of 60 or less keeps its full value. Not set when you pass `expires`.
     path: "/",
   }
   ```

@@ -614,7 +614,9 @@ function getSessionConfig(sessionOptions: SessionOptions): SessionConfig {
   };
 
   // `maxAge: undefined` makes a browser session cookie, the seal still expires.
-  if (!("maxAge" in (sessionOptions.cookieOptions ?? {}))) {
+  // Max-Age wins over Expires in browsers, so adding our default next to a
+  // custom `expires` would make that option do nothing.
+  if (!("maxAge" in (sessionOptions.cookieOptions ?? {})) && !options.cookieOptions.expires) {
     options.cookieOptions.maxAge = computeCookieMaxAge(options.ttl);
   }
 
