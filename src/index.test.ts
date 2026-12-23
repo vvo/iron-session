@@ -151,6 +151,22 @@ await test("should set max-age to a large number if ttl is 0", async () => {
   mock.reset();
 });
 
+await test("should use the default ttl when ttl is undefined", async () => {
+  const headers = new Headers();
+  // Allowed by TypeScript unless `exactOptionalPropertyTypes` is on, and what
+  // `ttl: config.sessionTtl` gives when that setting is missing.
+  const options = { cookieName, password, ttl: undefined } as unknown as SessionOptions;
+
+  const session = await getIronSession<Data>(
+    webCookies(new Request("https://example.com"), headers),
+    options,
+  );
+  session.user = { id: 1 };
+  await session.save();
+
+  match(headers.get("set-cookie") ?? "", /Max-Age=1209540;/);
+});
+
 await test("should respect provided max-age in cookie options", async () => {
   const res = { getHeader: mock.fn(), setHeader: mock.fn() };
   const options = { cookieName, password, cookieOptions: { maxAge: 60 } };
@@ -699,6 +715,32 @@ await test("should keep the full max-age for a ttl shorter than the clock skew",
   match(res.setHeader.mock.calls[0]?.arguments[1][0], /Max-Age=30;/);
 
   mock.reset();
+});
+
+await test("should accept a ttl that is not a whole number of seconds", async () => {
+  // What `(expiresAt - Date.now()) / 1000` gives.
+  const headers = new Headers();
+  const session = await getIronSession<Data>(
+    webCookies(new Request("https://example.com"), headers),
+    { cookieName, password, ttl: 3599.5 },
+  );
+  session.user = { id: 1 };
+  await session.save();
+  match(headers.get("set-cookie") ?? "", /Max-Age=3540;/);
+});
+
+await test("sealData: should create a readable seal when ttl is not a whole number of milliseconds", async () => {
+  const data = { user: { id: 1 } };
+  deepEqual(
+    await unsealData(await sealData(data, { password, ttl: 10_000 / 7 }), { password }),
+    data,
+  );
+
+  // Rounding must never reach 0, that is a seal without an expiration.
+  for (const ttl of [0.0001, -0.0001]) {
+    const expiration = (await sealData(data, { password, ttl })).split("*")[5] ?? "";
+    match(expiration, /^[1-9]\d*$/);
+  }
 });
 
 await test("should name the value that is not JSON serializable", async () => {

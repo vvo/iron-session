@@ -247,7 +247,8 @@ function computeCookieMaxAge(ttl: number): number {
   // difference between server and client. A ttl at or under that skew keeps its
   // full length: subtracting it produced `Max-Age=0` or a negative value, which
   // makes the browser drop the cookie on arrival while save() reported success.
-  return ttl > timestampSkewSec ? ttl - timestampSkewSec : ttl;
+  // Rounded up because Max-Age has to be an integer.
+  return Math.ceil(ttl > timestampSkewSec ? ttl - timestampSkewSec : ttl);
 }
 
 /**
@@ -307,6 +308,10 @@ export async function sealData(
 
   const passwordForSeal = { id: mostRecentPasswordId.toString(), secret };
 
+  // The seal stores its expiration as an integer and is unreadable otherwise.
+  // Rounded away from 0, which would mean a seal that never expires.
+  const ttlMs = ttl > 0 ? Math.ceil(ttl * 1000) : Math.floor(ttl * 1000);
+
   let seal: string;
   try {
     // Copy plain objects: iron-webcrypto v2 refuses to encode the
@@ -316,7 +321,7 @@ export async function sealData(
     // into `{}` instead of the "not JSON serializable" error it gets when nested.
     seal = await ironSeal(isPlainObject(data) ? { ...data } : data, passwordForSeal, {
       ...ironDefaults,
-      ttl: ttl * 1000,
+      ttl: ttlMs,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "Data is not JSON serializable") {
@@ -609,6 +614,9 @@ function getSessionConfig(sessionOptions: SessionOptions): SessionConfig {
   const options = {
     ...defaultOptions,
     ...sessionOptions,
+    // An explicit `ttl: undefined` would override the default, and the cookie
+    // would lose its Max-Age.
+    ttl: sessionOptions.ttl ?? defaultOptions.ttl,
     passwordsMap,
     cookieOptions: { ...defaultOptions.cookieOptions, ...sessionOptions.cookieOptions },
   };
