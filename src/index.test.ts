@@ -499,6 +499,38 @@ await test("should start a fresh session for cookie values that are not seals", 
   deepEqual([...new Set(reasons)], ["invalid"]);
 });
 
+await test("should start a fresh session when the seal does not hold an object", async () => {
+  for (const data of ["user@example.com", 42, true, [1, 2]]) {
+    const seal = await sealData(data, { password });
+    const reasons: string[] = [];
+    const headers = new Headers();
+    const options = {
+      cookieName,
+      password,
+      onUnsealError: (reason: string) => void reasons.push(reason),
+    };
+
+    const session = await getIronSession<Data>(
+      webCookies(
+        new Request("https://example.com", { headers: { cookie: `${cookieName}=${seal}` } }),
+        headers,
+      ),
+      options,
+    );
+    deepEqual({ ...session }, {});
+    deepEqual(reasons, ["invalid"]);
+
+    session.user = { id: 1 };
+    await session.save();
+    const cookie = (headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const restored = await getIronSession<Data>(
+      webCookies(new Request("https://example.com", { headers: { cookie } }), new Headers()),
+      options,
+    );
+    deepEqual({ ...restored }, { user: { id: 1 } });
+  }
+});
+
 await test("should report expired and unknown-password seals to onUnsealError", async () => {
   const reasons: string[] = [];
   const seal = await sealData({ user: { id: 1 } }, { password, ttl: 61 });
