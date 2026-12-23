@@ -992,6 +992,47 @@ await test("webCookies: destroy() during a pending save() keeps the cookie clear
   );
 });
 
+await test("webCookies: an older save() that finishes last does not overwrite a newer one", async () => {
+  const headers = new Headers();
+  const session = await getIronSession<Data>(
+    webCookies(new Request("https://example.com"), headers),
+    { cookieName, password },
+  );
+
+  // Hold back the first encryption until the second save() is done.
+  const subtle = globalThis.crypto.subtle;
+  const encrypt = subtle.encrypt.bind(subtle);
+  let release!: () => void;
+  const secondSaveDone = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  const mocked = mock.method(
+    subtle,
+    "encrypt",
+    async (...args: Parameters<SubtleCrypto["encrypt"]>) => {
+      calls += 1;
+      if (calls === 1) await secondSaveDone;
+      return encrypt(...args);
+    },
+  );
+
+  try {
+    session.user = { id: 1 };
+    const first = session.save();
+    session.user = { id: 2 };
+    await session.save();
+    release();
+    await first;
+  } finally {
+    mocked.mock.restore();
+  }
+
+  const lastCookie = headers.getSetCookie().at(-1) ?? "";
+  const seal = lastCookie.slice(`${cookieName}=`.length).split(";")[0] ?? "";
+  deepEqual(await unsealData(seal, { password }), { user: { id: 2 } });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Cookie chunking.
 //
