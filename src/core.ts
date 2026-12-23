@@ -661,6 +661,10 @@ async function createSession<T extends object>(
   // cancelled every logout in the app.
   let destroyed = false;
 
+  // Seals are computed off the main thread and can finish in any order.
+  let lastStartedSave = 0;
+  let lastWrittenSave = 0;
+
   Object.defineProperties(session, {
     updateConfig: {
       value: function updateConfig(newSessionOptions: SessionOptions) {
@@ -691,14 +695,19 @@ async function createSession<T extends object>(
         jar.assertWritable?.();
         assertCookieCanPersist(config.cookieOptions);
 
+        lastStartedSave += 1;
+        const thisSave = lastStartedSave;
+
         const seal = await sealData(session, {
           password: config.passwordsMap,
           ttl: config.ttl,
         });
 
-        // destroy() can run while the seal is pending, and the last Set-Cookie wins.
-        if (!destroyed) {
+        // destroy() or a newer save() can finish while the seal is pending, and
+        // the last Set-Cookie wins.
+        if (!destroyed && thisSave > lastWrittenSave) {
           writeSeal(jar, config, seal);
+          lastWrittenSave = thisSave;
         }
       },
     },
