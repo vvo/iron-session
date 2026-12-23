@@ -647,13 +647,22 @@ async function createSession<T extends object>(
   const jar = rememberWrites(requestJar);
 
   const sealFromCookies = readSeal(jar, config.cookieName);
-  const session = sealFromCookies
+  let session = sealFromCookies
     ? await unsealData<T>(sealFromCookies, {
         password: config.passwordsMap,
         ttl: config.ttl,
         ...(onUnsealError ? { onUnsealError } : {}),
       })
     : ({} as T);
+
+  // sealData() accepts any JSON value, so a valid seal made for something else
+  // with the same password can hold a string, a number or an array. None of
+  // those can carry a session: defining save() on a primitive throws, and
+  // fields set on an array are lost when it is sealed.
+  if (typeof session !== "object" || Array.isArray(session)) {
+    onUnsealError?.("invalid", new Error("The seal does not hold an object"));
+    session = {} as T;
+  }
 
   // `destroy()` used to only clear the object and queue an expired cookie, so a
   // later `save()` re-sealed the same session and the last Set-Cookie won. A
