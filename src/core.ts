@@ -596,7 +596,7 @@ function getSessionConfig(sessionOptions: SessionOptions): SessionConfig {
   }
 
   for (const [id, password] of Object.entries(passwordsMap)) {
-    if (!Number.isInteger(Number(id))) {
+    if (id.trim() === "" || !Number.isInteger(Number(id))) {
       throw new Error(
         `iron-session: Bad usage. Password ids must be integers, got ${JSON.stringify(id)}. Use { 1: '...', 2: '...' }.`,
       );
